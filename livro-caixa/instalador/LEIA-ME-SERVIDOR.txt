@@ -1,0 +1,36 @@
+LIVRO CAIXA - PREPARAR A MAQUINA SERVIDOR (fazer UMA vez)
+=========================================================
+
+O sistema e instalado em todas as maquinas. Uma delas (o SERVIDOR) guarda o banco MySQL;
+as demais (CLIENTES) se conectam a ela pela rede.
+
+1. Instale o MySQL Server 8 no servidor.
+
+2. Crie o banco: no MySQL Workbench, abra e execute o arquivo
+       banco\schema_completo.sql   (nesta pasta de instalacao)
+   Se o banco "livro_caixa" ja existir, o script para logo no inicio e NAO altera nada.
+   Ele cria o funcionario inicial  Administrador / admin123  -> troque a senha no primeiro acesso.
+
+3. Crie o usuario que o sistema usa (troque a senha e, se precisar, a faixa de IP da rede):
+
+       CREATE USER 'livrocaixa'@'localhost'   IDENTIFIED BY 'senha_forte';
+       CREATE USER 'livrocaixa'@'192.168.%'   IDENTIFIED BY 'senha_forte';
+       GRANT SELECT, INSERT, UPDATE, DELETE ON livro_caixa.* TO 'livrocaixa'@'localhost';
+       GRANT SELECT, INSERT, UPDATE, DELETE ON livro_caixa.* TO 'livrocaixa'@'192.168.%';
+
+4. Para os clientes enxergarem o servidor:
+   - no my.ini do MySQL:  bind-address = 0.0.0.0   (e reinicie o servico MySQL80);
+   - libere a porta 3306 (TCP, entrada) no Firewall do Windows;
+   - de um IP FIXO ao servidor.
+
+CONFIGURAR CADA MAQUINA
+-----------------------
+Abra o Livro Caixa e clique em "Configurar conexao com o servidor" (na tela de acesso):
+   - Servidor: localhost no proprio servidor; o IP do servidor nas demais (ex.: 192.168.0.10)
+   - Porta 3306, banco livro_caixa, usuario livrocaixa e a senha do passo 3.
+Clique em Testar e depois em Salvar. A configuracao fica em C:\ProgramData\LivroCaixa\db.properties
+e nao se perde ao atualizar o sistema.
+
+PROBLEMAS
+---------
+O registro de erros fica em %LOCALAPPDATA%\LivroCaixa\logs\livro-caixa.0.log

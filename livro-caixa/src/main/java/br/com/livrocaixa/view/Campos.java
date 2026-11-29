@@ -91,8 +91,10 @@ final class Campos {
         @Override protected void paintComponent(Graphics g) { paintFundo(g, this); super.paintComponent(g); }
     }
 
-    /** Limite de caracteres de "Observação" (igual ao das regras de negócio e do banco). */
-    static final int LIMITE_OBSERVACAO = 45;
+    /** Limite de caracteres da "Observação" da saída (igual ao das regras de negócio e do banco). */
+    static final int LIMITE_OBSERVACAO = br.com.livrocaixa.model.Saida.LIMITE_OBSERVACAO;
+    /** Limite de caracteres das "Observações" da consulta (igual ao das regras de negócio e do banco). */
+    static final int LIMITE_OBSERVACAO_CONSULTA = br.com.livrocaixa.model.Consulta.LIMITE_OBSERVACAO;
 
     /**
      * Caixa de observações: rolagem vertical quando o texto passa da área visível e contador

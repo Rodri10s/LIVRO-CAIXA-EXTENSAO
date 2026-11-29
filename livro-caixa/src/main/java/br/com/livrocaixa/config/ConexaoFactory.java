@@ -1,16 +1,21 @@
 package br.com.livrocaixa.config;
 
+import br.com.livrocaixa.exception.ValidacaoException;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
+import java.io.Writer;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -18,78 +23,172 @@ import java.util.Properties;
 import java.util.Set;
 
 /**
- * Fornece conexões MySQL. O mesmo .jar roda no servidor e no cliente; o que muda é o
- * arquivo "db.properties" (host = localhost no servidor, IP do servidor no cliente).
+ * Fornece conexões MySQL. O mesmo programa roda no servidor e nos clientes; o que muda é o
+ * arquivo "db.properties" (host = localhost no servidor, IP do servidor nos clientes).
  * <p>
  * Ordem de busca do arquivo (o primeiro que existir vence):
  * <ol>
  *   <li>{@code -Dlivrocaixa.config=caminho} (se informado, o arquivo precisa existir);</li>
  *   <li>{@code db.properties} na pasta de onde o programa foi aberto (uso no VS Code);</li>
- *   <li>{@code %ProgramData%\LivroCaixa\db.properties} — local recomendado na instalação: não é apagado ao
- *       atualizar/reinstalar o sistema;</li>
- *   <li>{@code db.properties} na pasta do .jar e na pasta acima dela (instalação feita com jpackage);</li>
+ *   <li>{@code %APPDATA%\LivroCaixa\db.properties} — configuração só deste usuário do Windows;</li>
+ *   <li>{@code %ProgramData%\LivroCaixa\db.properties} — configuração da máquina (padrão ao salvar pela tela);</li>
+ *   <li>{@code db.properties} na pasta do .jar e na pasta acima dela;</li>
  *   <li>{@code /db.properties} no classpath.</li>
  * </ol>
- * O arquivo é lido em UTF-8 (senhas com acento funcionam).
+ * O arquivo é lido e gravado em UTF-8 (senhas com acento funcionam). A tela "Configurar conexão" usa
+ * {@link #testar} e {@link #salvar}; depois de salvar, as próximas conexões já usam os novos dados.
  */
 public final class ConexaoFactory {
     private static final String ARQUIVO = "db.properties";
-    private static Properties props;
+    private static final String PASTA = "LivroCaixa";
+
+    private static ConfiguracaoConexao configuracao;
+    private static Path origem; // arquivo de onde a configuração foi lida (null = classpath)
 
     private ConexaoFactory() {}
 
     public static Connection getConexao() throws SQLException {
-        Properties p = carregar();
-        String url = "jdbc:mysql://" + p.getProperty("db.host", "localhost").trim() + ":" + p.getProperty("db.port", "3306").trim()
-                + "/" + p.getProperty("db.name", "livro_caixa").trim()
-                + "?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Recife&characterEncoding=UTF-8"
-                // Sem limite, um servidor desligado/inalcançável trava a tela ~21 s (timeout TCP do Windows).
-                + "&connectTimeout=" + p.getProperty("db.connectTimeoutMs", "5000").trim();
-        return DriverManager.getConnection(url, p.getProperty("db.user"), p.getProperty("db.password"));
+        ConfiguracaoConexao c = carregar();
+        return DriverManager.getConnection(c.url(), c.usuario(), c.senha());
     }
 
-    private static synchronized Properties carregar() {
-        if (props != null) {
-            return props;
+    /** Configuração em uso, ou {@code null} se ainda não existe nenhum db.properties. */
+    public static synchronized ConfiguracaoConexao configuracaoAtual() {
+        try {
+            return carregar();
+        } catch (IllegalStateException semArquivo) {
+            return null;
         }
+    }
+
+    /** Arquivo de onde veio a configuração em uso (para mostrar na tela); null se não houver. */
+    public static synchronized Path arquivoEmUso() {
+        configuracaoAtual();
+        return origem;
+    }
+
+    /**
+     * Conecta com os dados informados e confere se o banco tem as tabelas do Livro Caixa.
+     *
+     * @throws ValidacaoException com uma mensagem para o usuário quando algo impede o acesso
+     */
+    public static void testar(ConfiguracaoConexao c) {
+        c.validar();
+        try (Connection conexao = DriverManager.getConnection(c.url(), c.usuario(), c.senha());
+             Statement st = conexao.createStatement()) {
+            st.executeQuery("SELECT COUNT(*) FROM Permissao").close();
+            st.executeQuery("SELECT COUNT(*) FROM Funcionario").close();
+        } catch (SQLException e) {
+            throw new ValidacaoException(explicar(c, e));
+        }
+    }
+
+    /**
+     * Testa e grava a configuração. Grava no arquivo em uso quando possível; senão em
+     * {@code %ProgramData%\LivroCaixa} (vale para todos os usuários da máquina) e, se o Windows não permitir,
+     * em {@code %APPDATA%\LivroCaixa} (só este usuário).
+     *
+     * @return arquivo gravado
+     */
+    public static synchronized Path salvar(ConfiguracaoConexao c) {
+        testar(c);
+        List<Path> destinos = new ArrayList<>();
+        Path atual = arquivoEmUso();
+        if (atual != null) destinos.add(atual);
+        pastaPrograma(System.getenv("ProgramData")).ifPresent(p -> destinos.add(p.resolve(ARQUIVO)));
+        pastaPrograma(System.getenv("APPDATA")).ifPresent(p -> destinos.add(p.resolve(ARQUIVO)));
+        if (destinos.isEmpty()) destinos.add(Path.of(ARQUIVO).toAbsolutePath());
+
+        IOException ultimaFalha = null;
+        for (Path destino : destinos) {
+            try {
+                gravar(c, destino);
+            } catch (AccessDeniedException negado) {
+                ultimaFalha = negado;
+                continue;
+            } catch (IOException e) {
+                ultimaFalha = e;
+                continue;
+            }
+            recarregar();
+            if (!destino.toAbsolutePath().equals(arquivoEmUso() == null ? null : arquivoEmUso().toAbsolutePath())) {
+                // Outro arquivo com prioridade maior continua valendo (ex.: -Dlivrocaixa.config).
+                throw new ValidacaoException("A configuração foi salva em " + destino + ", mas o sistema está usando "
+                        + arquivoEmUso() + ". Altere ou apague esse arquivo.");
+            }
+            return destino;
+        }
+        throw new ValidacaoException("Não foi possível salvar a configuração (sem permissão de gravação). "
+                + (ultimaFalha == null ? "" : ultimaFalha.getMessage()));
+    }
+
+    /** Esquece a configuração lida; a próxima conexão relê o arquivo. */
+    public static synchronized void recarregar() {
+        configuracao = null;
+        origem = null;
+    }
+
+    static void gravar(ConfiguracaoConexao c, Path destino) throws IOException {
+        if (destino.getParent() != null) Files.createDirectories(destino.getParent());
+        Path temporario = destino.resolveSibling(ARQUIVO + ".tmp");
+        try (Writer out = Files.newBufferedWriter(temporario, StandardCharsets.UTF_8)) {
+            c.paraProperties().store(out, "Livro Caixa - conexao com o banco (gerado pela tela Configurar conexao)");
+        }
+        Files.move(temporario, destino, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    static ConfiguracaoConexao ler(Path arquivo) throws IOException {
         Properties p = new Properties();
+        try (Reader in = Files.newBufferedReader(arquivo, StandardCharsets.UTF_8)) {
+            p.load(in);
+        }
+        return ConfiguracaoConexao.de(p);
+    }
+
+    private static synchronized ConfiguracaoConexao carregar() {
+        if (configuracao != null) {
+            return configuracao;
+        }
         try {
             String explicito = System.getProperty("livrocaixa.config");
             if (explicito != null && !explicito.isBlank()) {
-                Path arquivo = Path.of(explicito);
+                Path arquivo = Path.of(explicito).toAbsolutePath();
                 if (!Files.isRegularFile(arquivo)) {
-                    throw new IllegalStateException("Arquivo de configuração não encontrado: " + arquivo.toAbsolutePath());
+                    throw new IllegalStateException("Arquivo de configuração não encontrado: " + arquivo);
                 }
-                ler(arquivo, p);
-            } else {
-                Path encontrado = candidatos().stream().filter(Files::isRegularFile).findFirst().orElse(null);
-                if (encontrado != null) {
-                    ler(encontrado, p);
-                } else {
-                    try (InputStream in = ConexaoFactory.class.getResourceAsStream("/" + ARQUIVO)) {
-                        if (in == null) {
-                            throw new IllegalStateException("Arquivo " + ARQUIVO + " não encontrado. Procurado em: "
-                                    + candidatos() + ". Copie db.properties.example e ajuste.");
-                        }
-                        p.load(new InputStreamReader(in, StandardCharsets.UTF_8));
-                    }
+                configuracao = ler(arquivo);
+                origem = arquivo;
+                return configuracao;
+            }
+            for (Path candidato : candidatos()) {
+                if (Files.isRegularFile(candidato)) {
+                    configuracao = ler(candidato);
+                    origem = candidato;
+                    return configuracao;
                 }
             }
+            try (InputStream in = ConexaoFactory.class.getResourceAsStream("/" + ARQUIVO)) {
+                if (in == null) {
+                    throw new IllegalStateException("A conexão com o servidor ainda não foi configurada "
+                            + "(use \"Configurar conexão\" na tela de acesso).");
+                }
+                Properties p = new Properties();
+                p.load(new InputStreamReader(in, StandardCharsets.UTF_8));
+                configuracao = ConfiguracaoConexao.de(p);
+                origem = null;
+                return configuracao;
+            }
         } catch (IOException e) {
-            throw new IllegalStateException("Falha ao ler " + ARQUIVO, e);
+            throw new IllegalStateException("Falha ao ler " + ARQUIVO + ": " + e.getMessage(), e);
         }
-        props = p;
-        return props;
     }
 
     /** Locais procurados, na ordem (sem duplicatas). */
     static List<Path> candidatos() {
         Set<Path> locais = new LinkedHashSet<>();
         locais.add(Path.of(ARQUIVO).toAbsolutePath());
-        String programData = System.getenv("ProgramData");
-        if (programData != null && !programData.isBlank()) {
-            locais.add(Path.of(programData, "LivroCaixa", ARQUIVO));
-        }
+        pastaPrograma(System.getenv("APPDATA")).ifPresent(p -> locais.add(p.resolve(ARQUIVO)));
+        pastaPrograma(System.getenv("ProgramData")).ifPresent(p -> locais.add(p.resolve(ARQUIVO)));
         Path pastaJar = pastaDoJar();
         if (pastaJar != null) {
             locais.add(pastaJar.resolve(ARQUIVO));
@@ -98,20 +197,41 @@ public final class ConexaoFactory {
         return new ArrayList<>(locais);
     }
 
+    private static java.util.Optional<Path> pastaPrograma(String base) {
+        return base == null || base.isBlank() ? java.util.Optional.empty() : java.util.Optional.of(Path.of(base, PASTA));
+    }
+
     private static Path pastaDoJar() {
         try {
-            var origem = ConexaoFactory.class.getProtectionDomain().getCodeSource();
-            if (origem == null) return null;
-            Path local = Path.of(origem.getLocation().toURI());
+            var fonte = ConexaoFactory.class.getProtectionDomain().getCodeSource();
+            if (fonte == null) return null;
+            Path local = Path.of(fonte.getLocation().toURI());
             return Files.isRegularFile(local) ? local.getParent() : null; // só quando roda a partir de um .jar
         } catch (URISyntaxException | SecurityException | IllegalArgumentException e) {
             return null;
         }
     }
 
-    private static void ler(Path arquivo, Properties p) throws IOException {
-        try (Reader in = Files.newBufferedReader(arquivo, StandardCharsets.UTF_8)) {
-            p.load(in);
+    /** Traduz o erro do MySQL numa orientação para quem está configurando. */
+    static String explicar(ConfiguracaoConexao c, SQLException e) {
+        String estado = e.getSQLState() == null ? "" : e.getSQLState();
+        int codigo = e.getErrorCode();
+        if (codigo == 1045 || estado.equals("28000")) {
+            return "O servidor recusou o usuário ou a senha \"" + c.usuario() + "\". Confira os dados "
+                    + "(o usuário precisa ter sido criado para esta máquina no MySQL).";
         }
+        if (codigo == 1049) return "O banco \"" + c.banco() + "\" não existe no servidor " + c.host() + ".";
+        if (codigo == 1044 || codigo == 1142) {
+            return "O usuário \"" + c.usuario() + "\" não tem permissão no banco \"" + c.banco() + "\".";
+        }
+        if (codigo == 1146) {
+            return "Conectou, mas o banco \"" + c.banco() + "\" não tem as tabelas do Livro Caixa "
+                    + "(rode o schema_completo.sql no servidor).";
+        }
+        if (estado.startsWith("08")) {
+            return "Não foi possível alcançar o servidor " + c.host() + ":" + c.porta() + ". Verifique se o IP está "
+                    + "correto, se o servidor está ligado e se a porta " + c.porta() + " está liberada no firewall.";
+        }
+        return "Falha ao conectar: " + e.getMessage();
     }
 }

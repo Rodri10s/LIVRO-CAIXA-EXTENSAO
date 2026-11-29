@@ -20,7 +20,6 @@ src/main/java/br/com/livrocaixa/
 src/main/resources/
 ├── db.properties.example   modelo da configuração de rede
 └── db/schema_completo.sql  banco NOVO completo (tabelas, desconto, permissões, perfis, formas, admin inicial)
-    db/migracao_*.sql       só para bancos que já existem (veja abaixo)
 src/test/java/br/com/livrocaixa/
 ├── controller/         testes unitários (JUnit 5) e dublês em memória       ✔ pronto
 └── view/, model/       testes de modelo e de apoio das telas                ✔ pronto
@@ -41,13 +40,11 @@ src/test/java/br/com/livrocaixa/
 - **Exceções (`exception/`):** adicionadas `AcessoNegadoException` (bloqueios de permissão/autenticação) e `PersistenciaException` (encapsulamento de erros de banco e violações de chave estrangeira `ON DELETE RESTRICT`).
 
 ## Banco de dados (máquina SERVIDOR)
-1. **Banco novo:** rode `src/main/resources/db/schema_completo.sql` (apaga e recria `livro_caixa`). Ele já cria todas as
+1. **Banco novo:** rode `src/main/resources/db/schema_completo.sql` (também vai na pasta `banco\` da instalação).
+   Se `livro_caixa` já existir, o script para na primeira linha sem alterar nada. Ele já cria todas as
    tabelas, `Parcela.desconto`, o nome de funcionário único, as permissões, os perfis Administrador e Recepcionista,
    as formas de pagamento (Espécie, PIX, RPV) e **um funcionário inicial: `Administrador` / senha `admin123`**.
    **Troque essa senha no primeiro acesso** (Configurações → Funcionários). Tipos de consulta e de saída começam vazios.
-   - **Banco que já existe** (criado com o script antigo): faça backup (`mysqldump`) e rode, nesta ordem,
-     `migracao_desconto_na_parcela.sql` e `migracao_permissoes_e_funcionario_unico.sql`. `seed.sql` só serve para o
-     script antigo.
 2. Crie um usuário de rede (ajuste a faixa de IP da sua rede):
 ```sql
 CREATE USER 'livrocaixa'@'192.168.%' IDENTIFIED BY 'senha_forte';
@@ -57,19 +54,31 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON livro_caixa.* TO 'livrocaixa'@'192.168.%
 4. Libere a porta **3306** no firewall do servidor e dê um **IP fixo** a essa máquina.
 
 ## Configuração do app
-Copie `db.properties.example` para `db.properties` e ajuste:
-- servidor: `db.host=localhost`
-- cliente: `db.host=<IP do servidor>`
-- opcional: `db.connectTimeoutMs` (padrão 5000) — tempo máximo para conectar antes de avisar que o banco está fora do ar.
+Em cada máquina, na tela de acesso, clique em **Configurar conexão com o servidor** (a tela também é oferecida
+quando o login não consegue conectar): servidor (`localhost` no servidor, o IP do servidor nos clientes), porta,
+banco, usuário e senha. **Testar** confere a conexão e as tabelas; **Salvar** só grava depois de um teste
+bem-sucedido, em `C:\ProgramData\LivroCaixa\db.properties` (vale para todos os usuários da máquina e não é apagado
+ao atualizar o sistema). Se o Windows não permitir gravar ali, grava em `%APPDATA%\LivroCaixa\db.properties`.
 
-O arquivo é lido em UTF-8 e procurado nesta ordem (o primeiro que existir vence):
+Também dá para escrever o arquivo à mão (modelo em `db.properties.example`; opcional `db.connectTimeoutMs`, padrão
+5000 ms). Ele é lido em UTF-8 e procurado nesta ordem (o primeiro que existir vence):
 1. `-Dlivrocaixa.config=<caminho>` (se informado, o arquivo precisa existir);
 2. `db.properties` na pasta de onde o programa foi aberto (ao rodar pelo VS Code, a pasta aberta no editor);
-3. **`C:\ProgramData\LivroCaixa\db.properties`** — local recomendado nas máquinas instaladas: não é apagado ao
-   atualizar ou reinstalar o sistema;
-4. `db.properties` na pasta do `.jar` ou na pasta acima dela.
+3. `%APPDATA%\LivroCaixa\db.properties` (só este usuário do Windows);
+4. `C:\ProgramData\LivroCaixa\db.properties` (a máquina toda);
+5. `db.properties` na pasta do `.jar` ou na pasta acima dela.
 
-Se não encontrar, o login mostra os caminhos procurados.
+## Instalador (Windows)
+Requisitos na máquina que GERA o instalador: JDK 17+ (com `jpackage`), Maven e WiX Toolset 3.14
+(`winget install WiXToolset.WiXToolset`). As máquinas que recebem o sistema não precisam de Java.
+```
+.\instalador\gerar-instalador.ps1                 # target\instalador\Livro Caixa-1.0.0.exe
+.\instalador\gerar-instalador.ps1 -Versao 1.0.1   # próxima versão (substitui a anterior ao instalar)
+.\instalador\gerar-instalador.ps1 -Tipo app-image # só a pasta do programa, sem instalador
+```
+O instalador põe o programa em `C:\Program Files\Livro Caixa` (com Java embutido e a pasta `banco\` contendo
+`schema_completo.sql` e `LEIA-ME-SERVIDOR.txt`) e cria atalhos no menu Iniciar e, se o usuário quiser, na área de
+trabalho. O ícone fica em `instalador/livro-caixa.ico`. Não mude o `UpgradeUuid` do script.
 
 ## Logs
 Avisos e erros são gravados em `%LOCALAPPDATA%\LivroCaixa\logs\livro-caixa.0.log` (5 arquivos de até 1 MB, em rodízio).
@@ -84,8 +93,8 @@ Instale o *Extension Pack for Java* (sugerido em `.vscode/extensions.json`) e o 
 - Executar: `java -jar target/livro-caixa.jar`
 
 ## Modos de execução
-- **Banco (padrão):** `java -jar livro-caixa.jar` — usa o MySQL configurado em `db.properties`. Se o banco não estiver
-  acessível, o login mostra "Não foi possível conectar ao banco de dados."
+- **Banco (padrão):** `java -jar livro-caixa.jar` — usa o MySQL configurado em `db.properties` (veja "Configuração do app"). Se o banco não estiver
+  acessível, o login avisa e oferece a tela de configuração da conexão.
 - **Demonstração (sem banco):** `java -Dlivrocaixa.modo=demo -jar livro-caixa.jar` — dados só em memória, somem ao fechar
   (começam vazios; usuários `Administrador` e `Recepcionista`, senha `123456`).
 
@@ -110,7 +119,7 @@ conjunto que possui; o **Administrador sempre tem todas** e não pode ser altera
 **todas ligadas** e é ajustado em *Configurações → Perfis*. Os controllers exigem a permissão de cada operação
 (`ControllerBase.exigirPermissao/exigirAlguma`) e o menu lateral mostra só as telas liberadas. Mudanças de permissão
 valem a partir do próximo acesso do usuário. O nome do funcionário é único (sem diferenciar maiúsculas e acentos).
-No banco: `schema_completo.sql` (banco novo) ou `migracao_permissoes_e_funcionario_unico.sql` (banco existente) criam as tabelas
+No banco: `schema_completo.sql` cria as tabelas
 `Permissao` e `PerfilPermissao` e o `UNIQUE` em `Funcionario.nome`.
 
 ## Estado do desenvolvimento

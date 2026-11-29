@@ -420,6 +420,18 @@ final class ComponentesVisuais {
         }
     }
 
+    /**
+     * true quando o texto não cabe na largura da coluna (o JLabel mostra "..."). Usado para exibir o texto
+     * completo como dica ao passar o mouse, ex.: nomes longos de clientes.
+     */
+    static boolean textoCortado(JComponent celula, JTable tabela, int coluna, String texto) {
+        if (texto == null || texto.isEmpty() || coluna < 0) return false;
+        int largura = tabela.getColumnModel().getColumn(coluna).getWidth();
+        Insets margens = celula.getInsets();
+        int disponivel = largura - margens.left - margens.right;
+        return celula.getFontMetrics(celula.getFont()).stringWidth(texto) > disponivel;
+    }
+
     private static final class CellRenderer extends DefaultTableCellRenderer {
         private final int baseAlignment;
         private boolean pill;
@@ -471,6 +483,7 @@ final class ComponentesVisuais {
                     setForeground(new Color(4, 120, 28));
                 }
             }
+            setToolTipText(textoCortado(this, t, c, text) ? text : null);
             return this;
         }
 

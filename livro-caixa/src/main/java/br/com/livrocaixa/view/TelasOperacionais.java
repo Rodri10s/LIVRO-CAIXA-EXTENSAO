@@ -211,7 +211,9 @@ final class TelasOperacionais {
             Consulta consulta = source.stream().filter(a -> a.getId() == id).findFirst().orElse(null);
             if (consulta == null) return;
             // Consulta faturada só pode ser visualizada (sem editar nem excluir).
-            TelaFaturamento.showFatura(frame, consulta);
+            Rectangle cell = table.getCellRect(viewRow, col, true);
+            if (e.getX() - cell.x < cell.width / 2) TelaDetalheConsulta.abrir(frame, consulta);
+            else TelaFaturamento.showFatura(frame, consulta);
         });
         ComponentesVisuais.RoundPanel tableCard = new ComponentesVisuais.RoundPanel(15).fill(Color.WHITE).shadow(false); tableCard.setLayout(new BorderLayout());
         JScrollPane scroll = new JScrollPane(table); scroll.setBorder(new LineBorder(ComponentesVisuais.LINE)); tableCard.add(scroll);
@@ -288,11 +290,16 @@ final class TelasOperacionais {
             panel.setBackground(selected ? table.getSelectionBackground() : (row & 1) == 0 ? Color.WHITE : new Color(249, 251, 255));
             Color editColor = kind == ActionKind.CLIENT ? ComponentesVisuais.BLUE : ComponentesVisuais.INK;
             if (kind == ActionKind.APPOINTMENT) {
+                // Metade esquerda: detalhes (somente leitura, com as observações); metade direita: fatura.
+                JButton details = new ComponentesVisuais.RoundButton("Detalhes", ComponentesVisuais.vectorIcon("info", 17, ComponentesVisuais.BLUE),
+                        new Color(231, 240, 252), ComponentesVisuais.BLUE);
                 JButton view = new ComponentesVisuais.RoundButton("Ver fatura", ComponentesVisuais.vectorIcon("document", 17, Color.WHITE),
                         ComponentesVisuais.BLUE, Color.WHITE);
-                view.setFont(new Font("Segoe UI", Font.BOLD, 14));
-                view.setBorder(new EmptyBorder(6, 14, 6, 14));
-                panel.add(view);
+                for (JButton b : new JButton[]{details, view}) {
+                    b.setFont(new Font("Segoe UI", Font.BOLD, 14));
+                    b.setBorder(new EmptyBorder(6, 10, 6, 10));
+                }
+                ComponentesVisuais.addActionPair(panel, details, view);
                 return panel;
             }
             JButton first = new ComponentesVisuais.RoundButton(kind == ActionKind.CLIENT ? "Cadastro" : "Editar", ComponentesVisuais.vectorIcon(kind == ActionKind.CLIENT ? "user" : "edit", 17, editColor),

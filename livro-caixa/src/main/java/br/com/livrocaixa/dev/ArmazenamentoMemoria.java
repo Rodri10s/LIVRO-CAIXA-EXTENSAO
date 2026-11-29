@@ -41,7 +41,7 @@ public final class ArmazenamentoMemoria {
     /**
      * DESENVOLVIMENTO — substituir pelos DAOs reais.
      * Carrega apenas o mínimo para o sistema ser navegável sem banco: os perfis e as formas de
-     * pagamento (os mesmos do script seed.sql) e dois usuários de teste. Clientes, tipos de
+     * pagamento (os mesmos do schema_completo.sql) e dois usuários de teste. Clientes, tipos de
      * consulta e tipos de saída começam vazios: cadastre pela própria interface.
      * Usuários de teste (senha 123456): "Administrador" e "Recepcionista".
      */

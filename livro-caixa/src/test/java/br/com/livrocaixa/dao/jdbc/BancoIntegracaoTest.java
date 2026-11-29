@@ -86,10 +86,13 @@ class BancoIntegracaoTest {
             BigDecimal pendenteAntes = ctx.parcelamentos.calcularTotalPendente();
             RelatorioFluxoCaixa antes = ctx.relatorios.gerarFluxoCaixa(hoje, hoje);
 
-            Consulta rascunho = ctx.consultas.prepararConsulta(cliente, tipo, hoje, "obs",
+            // Observações aceitam até 500 caracteres (VARCHAR(500)), inclusive acentuados.
+            String observacao = "Observação ção é ü ".repeat(30).substring(0, Consulta.LIMITE_OBSERVACAO);
+            Consulta rascunho = ctx.consultas.prepararConsulta(cliente, tipo, hoje, observacao,
                     new BigDecimal("600.00"), false, 2, hoje.plusDays(30), null);
             Consulta salva = ctx.faturamento.registrarConsulta(rascunho, List.of());
             assertNotNull(salva.getId());
+            assertEquals(observacao, ctx.consultas.buscarPorId(salva.getId()).orElseThrow().getObservacao());
             List<Parcela> parcelas = ctx.parcelamentos.listarParcelasDoCliente(cliente);
             assertEquals(2, parcelas.size());
             assertEquals(0, pendenteAntes.add(new BigDecimal("600.00"))
@@ -102,7 +105,9 @@ class BancoIntegracaoTest {
             assertEquals(0, new BigDecimal("50.00").compareTo(atual.getDesconto()));
             assertEquals(1, atual.getPagamentos().size());
 
-            ctx.saidas.registrarSaida(hoje, new BigDecimal("50.00"), tipoSaida, "Integração");
+            String obsSaida = "Saída com observação longa ç ".repeat(20).substring(0, Saida.LIMITE_OBSERVACAO);
+            Saida saida = ctx.saidas.registrarSaida(hoje, new BigDecimal("50.00"), tipoSaida, obsSaida);
+            assertEquals(obsSaida, ctx.saidas.buscarPorId(saida.getId()).getObservacao());
             RelatorioFluxoCaixa meio = ctx.relatorios.gerarFluxoCaixa(hoje, hoje);
             assertEquals(0, antes.getTotalEntradas().add(new BigDecimal("250.00")).compareTo(meio.getTotalEntradas()));
             assertEquals(0, antes.getTotalSaidas().add(new BigDecimal("50.00")).compareTo(meio.getTotalSaidas()));

@@ -184,7 +184,12 @@ public final class TelaLivroCaixa {
                     } catch (AcessoNegadoException exception) {
                         error(this, "Você não possui permissão para acessar o sistema.");
                     } catch (PersistenciaException exception) {
-                        error(this, mensagemDe(exception)); // mesma mensagem amigável, agora também registrada no log
+                        String mensagem = mensagemDe(exception); // mensagem amigável, também registrada no log
+                        if (modoBanco() && confirm(this, mensagem + "\n\nDeseja configurar a conexão com o servidor agora?")) {
+                            TelaConexao.abrir(this);
+                        } else if (!modoBanco()) {
+                            error(this, mensagem);
+                        }
                     }
                 }
             });
@@ -195,11 +200,26 @@ public final class TelaLivroCaixa {
             line.setMaximumSize(new Dimension(Integer.MAX_VALUE,1));
             card.add(line);
             card.add(Box.createVerticalStrut(10));
-            JLabel foot = new JLabel("Controle financeiro");
-            foot.setForeground(new Color(135,145,160));
-            foot.setFont(new Font("Segoe UI",Font.PLAIN,12));
-            foot.setAlignmentX(.5f);
-            card.add(foot);
+            if (modoBanco()) {
+                // Define o servidor desta máquina sem editar o db.properties à mão.
+                JButton config = new JButton("Configurar conexão com o servidor");
+                config.setIcon(ComponentesVisuais.vectorIcon("gear",16,new Color(70,82,105)));
+                config.setForeground(new Color(70,82,105));
+                config.setFont(new Font("Segoe UI",Font.PLAIN,13));
+                config.setBorderPainted(false);
+                config.setContentAreaFilled(false);
+                config.setFocusPainted(false);
+                config.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+                config.setAlignmentX(.5f);
+                config.addActionListener(e -> TelaConexao.abrir(this));
+                card.add(config);
+            } else {
+                JLabel foot = new JLabel("Modo demonstração — os dados não são gravados");
+                foot.setForeground(new Color(135,145,160));
+                foot.setFont(new Font("Segoe UI",Font.PLAIN,12));
+                foot.setAlignmentX(.5f);
+                card.add(foot);
+            }
 
             form.add(card);
             root.add(brand, BorderLayout.WEST);
@@ -537,8 +557,18 @@ public final class TelaLivroCaixa {
             JTable dueTable = styledTable(ComponentesVisuais.readOnlyModel(
                     upcomingRows(proximas),"Cliente","Parcela","Vencimento","Valor","Status","Ação"));
             dueTable.setRowHeight(40);
-            dueTable.getColumnModel().getColumn(5).setPreferredWidth(95);
-            dueTable.getColumnModel().getColumn(5).setMaxWidth(110);
+            // O nome do cliente fica com o espaço que sobra; se ainda assim não couber, o nome
+            // completo aparece ao passar o mouse sobre ele.
+            javax.swing.table.TableColumnModel colunas = dueTable.getColumnModel();
+            colunas.getColumn(0).setPreferredWidth(240);
+            colunas.getColumn(0).setMinWidth(80);
+            // coluna, largura fixa (não encolhem); somadas cabem no cartão mesmo numa tela de 1280 px
+            int[][] fixas = {{1,64},{2,98},{3,90},{4,98},{5,92}};
+            for(int[] f : fixas) {
+                colunas.getColumn(f[0]).setMinWidth(f[1]);
+                colunas.getColumn(f[0]).setPreferredWidth(f[1]);
+                colunas.getColumn(f[0]).setMaxWidth(f[1] + 12);
+            }
             dueTable.getColumnModel().getColumn(5).setCellRenderer((t,v,sel,foc,r,c) -> {
                 JPanel cell = new JPanel(new GridBagLayout());
                 cell.setOpaque(true);
@@ -1098,6 +1128,11 @@ public final class TelaLivroCaixa {
 
     private static final Logger LOG = Logger.getLogger(TelaLivroCaixa.class.getName());
 
+    /** true quando a aplicação usa o MySQL (a configuração de conexão só faz sentido nesse modo). */
+    static boolean modoBanco() {
+        return "banco".equalsIgnoreCase(System.getProperty("livrocaixa.modo","demo"));
+    }
+
     static LocalDate inicioDoMes() {
         return LocalDate.now().withDayOfMonth(1);
     }
@@ -1123,7 +1158,7 @@ public final class TelaLivroCaixa {
         if(exception instanceof PersistenciaException) {
             LOG.log(Level.WARNING,"Falha de persistência",exception);
             if(exception.getCause() instanceof IllegalStateException) { // db.properties ausente ou ilegível
-                return "Configuração do banco de dados não encontrada.\n" + exception.getCause().getMessage();
+                return exception.getCause().getMessage();
             }
             return "Não foi possível acessar o banco de dados. Verifique a conexão com o servidor.";
         }

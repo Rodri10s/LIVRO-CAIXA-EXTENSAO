@@ -27,6 +27,7 @@ public final class RelatorioFluxoCaixa {
     private final BigDecimal saldo;
     private final List<Pagamento> entradas;
     private final List<Saida> saidas;
+    private final String filtro;
 
     public RelatorioFluxoCaixa(
             LocalDate dataInicio,
@@ -37,6 +38,21 @@ public final class RelatorioFluxoCaixa {
             BigDecimal saldo,
             List<Pagamento> entradas,
             List<Saida> saidas) {
+        this(dataInicio, dataFim, descricaoPeriodo, totalEntradas, totalSaidas, saldo, entradas, saidas, null);
+    }
+
+    /** @param filtro descrição do filtro aplicado além do período (ex.: "Funcionário: Maria"); null = nenhum */
+    public RelatorioFluxoCaixa(
+            LocalDate dataInicio,
+            LocalDate dataFim,
+            String descricaoPeriodo,
+            BigDecimal totalEntradas,
+            BigDecimal totalSaidas,
+            BigDecimal saldo,
+            List<Pagamento> entradas,
+            List<Saida> saidas,
+            String filtro) {
+        this.filtro = filtro == null || filtro.isBlank() ? null : filtro;
         this.dataInicio = Objects.requireNonNull(dataInicio, "dataInicio não pode ser nula");
         this.dataFim = Objects.requireNonNull(dataFim, "dataFim não pode ser nula");
         this.descricaoPeriodo = Objects.requireNonNull(descricaoPeriodo, "descricaoPeriodo não pode ser nula");
@@ -77,6 +93,11 @@ public final class RelatorioFluxoCaixa {
 
     public List<Saida> getSaidas() {
         return saidas;
+    }
+
+    /** Filtro aplicado além do período (ex.: "Funcionário: Maria"), ou null. */
+    public String getFiltro() {
+        return filtro;
     }
 
     /**

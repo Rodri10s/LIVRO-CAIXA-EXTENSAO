@@ -1,20 +1,20 @@
 -- =============================================================================
 -- Livro Caixa — SCRIPT COMPLETO PARA UM BANCO NOVO (MySQL 8)
 -- =============================================================================
--- Este arquivo substitui, para bancos novos, "MODELAGEM_FISICA - LIVRO CAIXA.sql" + seed.sql + as duas
--- migrações. Ele já inclui: Parcela.desconto, nome de funcionário único, permissões por perfil, os perfis
+-- Único script do banco (substitui o antigo "MODELAGEM_FISICA - LIVRO CAIXA.sql", o seed e as migrações).
+-- Ele já inclui: Parcela.desconto, nome de funcionário único, permissões por perfil, os perfis
 -- Administrador e Recepcionista, as formas de pagamento iniciais e UM funcionário administrador inicial.
 --
--- ATENÇÃO: apaga e recria o banco livro_caixa. NÃO rode em um banco que já tenha dados
--- (para bancos existentes use os scripts migracao_*.sql).
+-- Cria o banco livro_caixa. Se ele JÁ EXISTIR o script para logo na primeira linha com o erro
+-- "database exists" e nada é alterado (proteção contra apagar dados por engano).
+-- Para recriar do zero (ex.: banco de teste), apague o banco antes, conscientemente: DROP DATABASE livro_caixa;
 --
 -- Funcionário inicial: nome "Administrador", senha "admin123"  -> TROQUE a senha no primeiro acesso
 -- (Configurações > Funcionários). Os tipos de consulta e de saída começam vazios (cadastre no sistema).
 -- Os códigos de Permissao precisam ser iguais aos do enum br.com.livrocaixa.model.Permissao.
 -- =============================================================================
 
-DROP DATABASE IF EXISTS livro_caixa;
-CREATE DATABASE IF NOT EXISTS livro_caixa CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+CREATE DATABASE livro_caixa CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE livro_caixa;
 
 -- =======================================================
@@ -73,7 +73,7 @@ CREATE TABLE Funcionario (
 -- =======================================================
 CREATE TABLE Saida (
     id_saida INT AUTO_INCREMENT PRIMARY KEY,
-    observacao VARCHAR(45),
+    observacao VARCHAR(500),
     valor DECIMAL(10,2) NOT NULL,
     data DATE NOT NULL,
     id_funcionario INT NOT NULL,
@@ -84,7 +84,7 @@ CREATE TABLE Saida (
 
 CREATE TABLE Consulta (
     id_consulta INT AUTO_INCREMENT PRIMARY KEY,
-    observacao VARCHAR(45),
+    observacao VARCHAR(500),
     data DATE NOT NULL,
     id_cliente INT NOT NULL,
     id_tipo_consulta INT NOT NULL,

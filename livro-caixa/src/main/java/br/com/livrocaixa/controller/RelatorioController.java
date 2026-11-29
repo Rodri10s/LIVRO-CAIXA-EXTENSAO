@@ -1,9 +1,15 @@
 package br.com.livrocaixa.controller;
 
+import br.com.livrocaixa.controller.dto.RelatorioConsultas;
+import br.com.livrocaixa.controller.dto.RelatorioEntradas;
 import br.com.livrocaixa.controller.dto.RelatorioFluxoCaixa;
+import br.com.livrocaixa.controller.dto.RelatorioSaidas;
+import br.com.livrocaixa.dao.ConsultaDAO;
 import br.com.livrocaixa.dao.PagamentoDAO;
 import br.com.livrocaixa.dao.SaidaDAO;
 import br.com.livrocaixa.exception.ValidacaoException;
+import br.com.livrocaixa.model.Consulta;
+import br.com.livrocaixa.model.Funcionario;
 import br.com.livrocaixa.model.Permissao;
 import br.com.livrocaixa.model.Pagamento;
 import br.com.livrocaixa.model.Saida;
@@ -29,17 +35,26 @@ public class RelatorioController extends ControllerBase {
 
     private final PagamentoDAO pagamentoDAO;
     private final SaidaDAO saidaDAO;
+    private final ConsultaDAO consultaDAO; // opcional: só o relatório de consultas precisa dele
     private final ExportadorRelatorio exportadorRelatorio;
 
     public RelatorioController(PagamentoDAO pagamentoDAO, SaidaDAO saidaDAO) {
-        this(pagamentoDAO, saidaDAO, null, SessaoUsuario.getInstancia());
+        this(pagamentoDAO, saidaDAO, null, null, SessaoUsuario.getInstancia());
     }
 
     public RelatorioController(
             PagamentoDAO pagamentoDAO,
             SaidaDAO saidaDAO,
             ExportadorRelatorio exportadorRelatorio) {
-        this(pagamentoDAO, saidaDAO, exportadorRelatorio, SessaoUsuario.getInstancia());
+        this(pagamentoDAO, saidaDAO, null, exportadorRelatorio, SessaoUsuario.getInstancia());
+    }
+
+    public RelatorioController(
+            PagamentoDAO pagamentoDAO,
+            SaidaDAO saidaDAO,
+            ConsultaDAO consultaDAO,
+            ExportadorRelatorio exportadorRelatorio) {
+        this(pagamentoDAO, saidaDAO, consultaDAO, exportadorRelatorio, SessaoUsuario.getInstancia());
     }
 
     public RelatorioController(
@@ -47,10 +62,111 @@ public class RelatorioController extends ControllerBase {
             SaidaDAO saidaDAO,
             ExportadorRelatorio exportadorRelatorio,
             SessaoUsuario sessao) {
+        this(pagamentoDAO, saidaDAO, null, exportadorRelatorio, sessao);
+    }
+
+    public RelatorioController(
+            PagamentoDAO pagamentoDAO,
+            SaidaDAO saidaDAO,
+            ConsultaDAO consultaDAO,
+            ExportadorRelatorio exportadorRelatorio,
+            SessaoUsuario sessao) {
         super(sessao);
         this.pagamentoDAO = Objects.requireNonNull(pagamentoDAO, "PagamentoDAO não pode ser nulo.");
         this.saidaDAO = Objects.requireNonNull(saidaDAO, "SaidaDAO não pode ser nulo.");
+        this.consultaDAO = consultaDAO;
         this.exportadorRelatorio = exportadorRelatorio;
+    }
+
+    // ------------------------------------------------------------ relatórios por aba (com filtro de funcionário)
+
+    /**
+     * Fluxo de caixa do intervalo, opcionalmente só com os lançamentos de um funcionário
+     * (mesmo filtro da tela de relatórios). {@code funcionario} nulo = todos.
+     */
+    public RelatorioFluxoCaixa gerarFluxoCaixaFiltrado(LocalDate inicio, LocalDate fim, Funcionario funcionario) {
+        RelatorioFluxoCaixa todos = gerarFluxoCaixa(inicio, fim);
+        if (funcionario == null) return todos;
+        List<Pagamento> entradas = todos.getEntradas().stream().filter(p -> doFuncionario(p.getFuncionario(), funcionario)).toList();
+        List<Saida> saidas = todos.getSaidas().stream().filter(s -> doFuncionario(s.getFuncionario(), funcionario)).toList();
+        BigDecimal totalEntradas = somar(entradas.stream().map(Pagamento::getValor).toList());
+        BigDecimal totalSaidas = somar(saidas.stream().map(Saida::getValor).toList());
+        return new RelatorioFluxoCaixa(inicio, fim, todos.getDescricaoPeriodo(), totalEntradas, totalSaidas,
+                totalEntradas.subtract(totalSaidas), entradas, saidas, filtro(funcionario));
+    }
+
+    /** Saídas do intervalo (aba "Saídas"). */
+    public RelatorioSaidas gerarSaidas(LocalDate inicio, LocalDate fim, Funcionario funcionario) {
+        exigirAlguma(Permissao.RELATORIOS_VER);
+        validarPeriodo(inicio, fim);
+        List<Saida> saidas = saidaDAO.listarPorPeriodo(inicio, fim).stream()
+                .filter(s -> funcionario == null || doFuncionario(s.getFuncionario(), funcionario)).toList();
+        return new RelatorioSaidas(inicio, fim, descricao(inicio, fim), filtro(funcionario), saidas);
+    }
+
+    /** Entradas (pagamentos recebidos) do intervalo (aba "Recebimentos"). */
+    public RelatorioEntradas gerarEntradas(LocalDate inicio, LocalDate fim, Funcionario funcionario) {
+        exigirAlguma(Permissao.RELATORIOS_VER);
+        validarPeriodo(inicio, fim);
+        List<Pagamento> entradas = pagamentoDAO.listarPorPeriodo(inicio, fim).stream()
+                .filter(p -> funcionario == null || doFuncionario(p.getFuncionario(), funcionario)).toList();
+        return new RelatorioEntradas(inicio, fim, descricao(inicio, fim), filtro(funcionario), entradas);
+    }
+
+    /** Consultas realizadas no intervalo (aba "Consultas"). */
+    public RelatorioConsultas gerarConsultas(LocalDate inicio, LocalDate fim, Funcionario funcionario) {
+        exigirAlguma(Permissao.RELATORIOS_VER);
+        validarPeriodo(inicio, fim);
+        if (consultaDAO == null) {
+            throw new ValidacaoException("O relatório de consultas não está disponível nesta configuração.");
+        }
+        List<Consulta> consultas = consultaDAO.listarPorPeriodo(inicio, fim).stream()
+                .filter(c -> funcionario == null || doFuncionario(c.getFuncionario(), funcionario)).toList();
+        return new RelatorioConsultas(inicio, fim, descricao(inicio, fim), filtro(funcionario), consultas);
+    }
+
+    public void exportarSaidasPdf(RelatorioSaidas relatorio, Path destino) {
+        exigirExportacao(relatorio, destino);
+        exportadorRelatorio.exportarSaidasPdf(relatorio, destino);
+    }
+
+    public void exportarConsultasPdf(RelatorioConsultas relatorio, Path destino) {
+        exigirExportacao(relatorio, destino);
+        exportadorRelatorio.exportarConsultasPdf(relatorio, destino);
+    }
+
+    public void exportarEntradasPdf(RelatorioEntradas relatorio, Path destino) {
+        exigirExportacao(relatorio, destino);
+        exportadorRelatorio.exportarEntradasPdf(relatorio, destino);
+    }
+
+    private void exigirExportacao(Object relatorio, Path destino) {
+        exigirAlguma(Permissao.RELATORIOS_EXPORTAR);
+        if (relatorio == null) throw new ValidacaoException("Gere o relatório antes de exportar.");
+        if (destino == null) throw new ValidacaoException("Informe o caminho de destino para exportação do PDF.");
+        if (exportadorRelatorio == null) throw new ValidacaoException("Exportador de PDF ainda não foi configurado no sistema.");
+    }
+
+    private static boolean doFuncionario(Funcionario autor, Funcionario filtro) {
+        return autor != null && Objects.equals(autor.getId(), filtro.getId());
+    }
+
+    private static String filtro(Funcionario funcionario) {
+        return funcionario == null ? null : "Funcionário: " + funcionario.getNome();
+    }
+
+    /** "01/11/2026 a 30/11/2026"; com datas em branco na tela (1900 / 9999): "Todo o período", "Até ...", "A partir de ...". */
+    static String descricao(LocalDate inicio, LocalDate fim) {
+        boolean semInicio = inicio.getYear() <= 1900;
+        boolean semFim = fim.getYear() >= 9999;
+        if (semInicio && semFim) return "Todo o período";
+        if (semInicio) return "Até " + fim.format(FORMATO_DATA_BR);
+        if (semFim) return "A partir de " + inicio.format(FORMATO_DATA_BR);
+        return inicio.format(FORMATO_DATA_BR) + " a " + fim.format(FORMATO_DATA_BR);
+    }
+
+    private static BigDecimal somar(List<BigDecimal> valores) {
+        return valores.stream().filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     /**
@@ -80,8 +196,7 @@ public class RelatorioController extends ControllerBase {
     public RelatorioFluxoCaixa gerarFluxoCaixa(LocalDate inicio, LocalDate fim) {
         exigirAlguma(Permissao.RELATORIOS_VER, Permissao.PAINEL_VER, Permissao.RECEBER_VER);
         validarPeriodo(inicio, fim);
-        String descricao = inicio.format(FORMATO_DATA_BR) + " a " + fim.format(FORMATO_DATA_BR);
-        return consolidar(new PeriodoConsultado(inicio, fim, descricao));
+        return consolidar(new PeriodoConsultado(inicio, fim, descricao(inicio, fim)));
     }
 
     private RelatorioFluxoCaixa consolidar(PeriodoConsultado periodo) {

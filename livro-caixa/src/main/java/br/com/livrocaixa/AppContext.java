@@ -79,6 +79,6 @@ public final class AppContext {
         saidas = new SaidaController(saida, tiposSaida);
         parcelamentos = new ParcelamentoController(parcela, pagamento, saida);
         faturamento = new FaturamentoController(consultas, parcelamentos);
-        relatorios = new RelatorioController(pagamento, saida, new ExportadorRelatorioPdf());
+        relatorios = new RelatorioController(pagamento, saida, consulta, new ExportadorRelatorioPdf());
     }
 }

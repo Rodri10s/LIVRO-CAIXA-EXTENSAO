@@ -7,6 +7,9 @@ import br.com.livrocaixa.util.Validacao;
 
 /** Atendimento a um cliente. Cada consulta gera exatamente uma Fatura (composição 1:1). */
 public class Consulta {
+    /** Tamanho máximo das observações (coluna Consulta.observacao VARCHAR(500)). */
+    public static final int LIMITE_OBSERVACAO = 500;
+
     private Integer id;
     private String observacao;
     private LocalDate data;
@@ -47,7 +50,7 @@ public class Consulta {
         Validacao.obrigatorio(cliente, "Cliente");
         Validacao.obrigatorio(tipoConsulta, "Tipo de consulta");
         Validacao.obrigatorio(funcionario, "Funcionário");
-        Validacao.texto(observacao, "Observação", 45, false);
+        Validacao.texto(observacao, "Observação", LIMITE_OBSERVACAO, false);
         if (fatura != null) {
             fatura.validar();
         }

@@ -7,6 +7,9 @@ import br.com.livrocaixa.util.Validacao;
 
 /** Gasto do escritório; entra negativamente no livro caixa. */
 public class Saida {
+    /** Tamanho máximo da observação (coluna Saida.observacao VARCHAR(500)). */
+    public static final int LIMITE_OBSERVACAO = 500;
+
     private Integer id;
     private String observacao;
     private BigDecimal valor;
@@ -35,6 +38,6 @@ public class Saida {
         Validacao.positivo(valor, "Valor");
         Validacao.obrigatorio(tipoSaida, "Tipo de saída");
         Validacao.obrigatorio(funcionario, "Funcionário");
-        Validacao.texto(observacao, "Observação", 45, false);
+        Validacao.texto(observacao, "Observação", LIMITE_OBSERVACAO, false);
     }
 }

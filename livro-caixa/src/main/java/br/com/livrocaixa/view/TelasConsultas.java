@@ -119,7 +119,7 @@ final class TelasConsultas {
         fc.gridx = 0; fc.gridy = 1; fc.gridwidth = 2; fc.insets = new Insets(0, 0, 14, 0);
         form.add(trio, fc);
         fc.gridy = 2; fc.weighty = 1; fc.insets = new Insets(0, 0, 0, 0);
-        form.add(fieldBlock("Observações", Campos.caixaComContador(notes, Campos.LIMITE_OBSERVACAO)), fc);
+        form.add(fieldBlock("Observações", Campos.caixaComContador(notes, Campos.LIMITE_OBSERVACAO_CONSULTA)), fc);
 
         JLabel summaryClient = summaryValue("—");
         JLabel summaryType = summaryValue("—");
@@ -184,9 +184,9 @@ final class TelasConsultas {
                 TelaLivroCaixa.error(frame, "O valor total da consulta deve ser maior que zero.");
                 return;
             }
-            if (notes.getText().trim().length() > Campos.LIMITE_OBSERVACAO) {
+            if (notes.getText().trim().length() > Campos.LIMITE_OBSERVACAO_CONSULTA) {
                 TelaLivroCaixa.error(frame, "O campo \"Observação\" aceita no máximo "
-                        + Campos.LIMITE_OBSERVACAO + " caracteres.");
+                        + Campos.LIMITE_OBSERVACAO_CONSULTA + " caracteres.");
                 return;
             }
             TelaFaturamento.show(frame, new RascunhoConsulta(

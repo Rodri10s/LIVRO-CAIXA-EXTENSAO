@@ -88,7 +88,7 @@ final class TelasGerenciamento {
         }));
         buttons.get("Visão geral").setSelected(true);
         north.add(tabBar, BorderLayout.NORTH);
-        north.add(reportFilters(frame, start, end, employee, carregar), BorderLayout.CENTER);
+        north.add(reportFilters(frame, start, end, employee, carregar, () -> aba[0]), BorderLayout.CENTER);
         root.add(north, BorderLayout.NORTH);
         root.add(cards);
         carregar.run();
@@ -128,7 +128,8 @@ final class TelasGerenciamento {
     }
 
     private static JComponent reportFilters(TelaLivroCaixa.JanelaPrincipal frame, JTextField start, JTextField end,
-                                            Campos.CampoBusca<Funcionario> employee, Runnable reload) {
+                                            Campos.CampoBusca<Funcionario> employee, Runnable reload,
+                                            java.util.function.Supplier<String> abaAtual) {
         ComponentesVisuais.RoundPanel box = new ComponentesVisuais.RoundPanel(14).fill(Color.WHITE).shadow(false);
         box.setLayout(new GridBagLayout());
         box.setBorder(new EmptyBorder(10, 12, 10, 12));
@@ -159,7 +160,7 @@ final class TelasGerenciamento {
             employee.setSelectedItem(null);
             reload.run();
         });
-        export.addActionListener(e -> exportarPdf(frame, start, end));
+        export.addActionListener(e -> exportarPdf(frame, abaAtual.get(), start, end, employee.getSelectedItem()));
         actions.add(apply);
         actions.add(clear);
         actions.add(export);
@@ -170,20 +171,60 @@ final class TelasGerenciamento {
         return box;
     }
 
-    /** Exporta o fluxo de caixa do período informado; informa com clareza se o exportador ainda não existe. */
-    private static void exportarPdf(TelaLivroCaixa.JanelaPrincipal frame, JTextField start, JTextField end) {
+    /**
+     * Exporta o relatório da aba aberta, com os mesmos filtros da tela (período e funcionário):
+     * Visão geral = fluxo de caixa; Saídas, Consultas e Recebimentos = relatório só daquela aba.
+     */
+    static void exportarPdf(TelaLivroCaixa.JanelaPrincipal frame, String aba, JTextField start, JTextField end,
+                            Funcionario funcionario) {
         try {
-            RelatorioFluxoCaixa relatorio = frame.ctx.relatorios.gerarFluxoCaixa(
-                    TelaLivroCaixa.parseDateOr(start.getText(), TelaLivroCaixa.PERIODO_MIN),
-                    TelaLivroCaixa.parseDateOr(end.getText(), TelaLivroCaixa.PERIODO_MAX));
-            JFileChooser chooser = new JFileChooser();
-            chooser.setSelectedFile(new java.io.File("fluxo-de-caixa.pdf"));
-            if (chooser.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) return;
-            frame.ctx.relatorios.exportarPdf(relatorio, chooser.getSelectedFile().toPath());
-            TelaLivroCaixa.info(frame, "Relatório exportado com sucesso.");
+            LocalDate inicio = TelaLivroCaixa.parseDateOr(start.getText(), TelaLivroCaixa.PERIODO_MIN);
+            LocalDate fim = TelaLivroCaixa.parseDateOr(end.getText(), TelaLivroCaixa.PERIODO_MAX);
+            var relatorios = frame.ctx.relatorios;
+            // Gera antes de perguntar onde salvar: erros (permissão, período) aparecem sem abrir a janela.
+            java.util.function.Consumer<java.nio.file.Path> exportar;
+            switch (aba) {
+                case "Saídas" -> {
+                    var r = relatorios.gerarSaidas(inicio, fim, funcionario);
+                    exportar = destino -> relatorios.exportarSaidasPdf(r, destino);
+                }
+                case "Consultas" -> {
+                    var r = relatorios.gerarConsultas(inicio, fim, funcionario);
+                    exportar = destino -> relatorios.exportarConsultasPdf(r, destino);
+                }
+                case "Recebimentos" -> {
+                    var r = relatorios.gerarEntradas(inicio, fim, funcionario);
+                    exportar = destino -> relatorios.exportarEntradasPdf(r, destino);
+                }
+                default -> {
+                    RelatorioFluxoCaixa r = relatorios.gerarFluxoCaixaFiltrado(inicio, fim, funcionario);
+                    exportar = destino -> relatorios.exportarPdf(r, destino);
+                }
+            }
+            var destino = SalvarComo.pdf(frame, "Salvar relatório em PDF", nomeDoArquivo(aba, inicio, fim));
+            if (destino.isEmpty()) return;
+            exportar.accept(destino.get());
+            TelaLivroCaixa.info(frame, "Relatório exportado com sucesso.\n" + destino.get());
         } catch (RuntimeException exception) {
             TelaLivroCaixa.error(frame, TelaLivroCaixa.mensagemDe(exception));
         }
+    }
+
+    /** Ex.: "relatorio-saidas_01-11-2026_a_30-11-2026.pdf" (datas em branco = "todo-o-periodo"). */
+    static String nomeDoArquivo(String aba, LocalDate inicio, LocalDate fim) {
+        String base = switch (aba) {
+            case "Saídas" -> "relatorio-saidas";
+            case "Consultas" -> "relatorio-consultas";
+            case "Recebimentos" -> "relatorio-entradas";
+            default -> "fluxo-de-caixa";
+        };
+        java.time.format.DateTimeFormatter f = java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy");
+        boolean semInicio = inicio.getYear() <= 1900, semFim = fim.getYear() >= 9999;
+        String periodo = semInicio && semFim ? "todo-o-periodo"
+                : semInicio ? "ate_" + fim.format(f)
+                : semFim ? "a-partir-de_" + inicio.format(f)
+                : inicio.format(f) + "_a_" + fim.format(f);
+        return base + "_" + periodo + ".pdf";
     }
 
     /** Dados já filtrados (período e funcionário) que alimentam as quatro abas de relatório. */
