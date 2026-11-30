@@ -69,16 +69,25 @@ Também dá para escrever o arquivo à mão (modelo em `db.properties.example`; 
 5. `db.properties` na pasta do `.jar` ou na pasta acima dela.
 
 ## Instalador (Windows)
-Requisitos na máquina que GERA o instalador: JDK 17+ (com `jpackage`), Maven e WiX Toolset 3.14
-(`winget install WiXToolset.WiXToolset`). As máquinas que recebem o sistema não precisam de Java.
+Requisitos na máquina que GERA o instalador: JDK 17+ (com `jpackage`), Maven e Inno Setup 6
+(`winget install JRSoftware.InnoSetup`). As máquinas que recebem o sistema não precisam de Java.
 ```
-.\instalador\gerar-instalador.ps1                 # target\instalador\Livro Caixa-1.0.0.exe
-.\instalador\gerar-instalador.ps1 -Versao 1.0.1   # próxima versão (substitui a anterior ao instalar)
+.\instalador\gerar-instalador.ps1                 # target\instalador\Livro Caixa-1.1.0-instalador.exe
+.\instalador\gerar-instalador.ps1 -Versao 1.1.1   # próxima versão (substitui a anterior ao instalar)
 .\instalador\gerar-instalador.ps1 -Tipo app-image # só a pasta do programa, sem instalador
 ```
-O instalador põe o programa em `C:\Program Files\Livro Caixa` (com Java embutido e a pasta `banco\` contendo
-`schema_completo.sql` e `LEIA-ME-SERVIDOR.txt`) e cria atalhos no menu Iniciar e, se o usuário quiser, na área de
-trabalho. O ícone fica em `instalador/livro-caixa.ico`. Não mude o `UpgradeUuid` do script.
+Na instalação o usuário escolhe:
+- **Servidor** (uma única máquina): usa o MySQL existente ou baixa e instala o MySQL 8.4 LTS (download oficial,
+  conferido por SHA-256), cria o banco com `schema_completo.sql` (banco existente não é alterado), cria o usuário
+  `livrocaixa` só com SELECT/INSERT/UPDATE/DELETE no `livro_caixa`, libera a porta 3306 para a rede local e grava
+  `C:\ProgramData\LivroCaixa\db.properties`. As senhas (root e `livrocaixa`) são pedidas na tela e conferidas antes de
+  instalar. Quem faz isso é `instalador/configurar-servidor.ps1`, que também fica no menu Iniciar
+  ("Livro Caixa - Configurar servidor (MySQL)") para ser executado de novo se algo falhar.
+- **Cliente**: só o programa; a conexão é configurada ao abrir o sistema ("Configurar conexão com o servidor").
+
+O programa vai para `C:\Program Files\Livro Caixa` (com Java embutido e a pasta `banco\`). O instalador remove a
+versão 1.0.0 (gerada pelo jpackage/WiX) se ela estiver instalada. Arquivos: `instalador/livro-caixa.iss` (Inno Setup),
+`instalador/livro-caixa.ico` (ícone). Não mude o `AppId` do `.iss`.
 
 ## Logs
 Avisos e erros são gravados em `%LOCALAPPDATA%\LivroCaixa\logs\livro-caixa.0.log` (5 arquivos de até 1 MB, em rodízio).
