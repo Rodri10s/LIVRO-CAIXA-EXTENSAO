@@ -3,7 +3,7 @@
 ; Opções: SERVIDOR (instala/usa o MySQL, cria o banco e o usuário do sistema) ou CLIENTE (só o programa).
 
 #ifndef AppVersao
-  #define AppVersao "1.1.0"
+  #define AppVersao "1.2.0"
 #endif
 #ifndef OrigemApp
   #define OrigemApp "..\target\instalador\Livro Caixa"
@@ -53,9 +53,24 @@ Name: "{autodesktop}\Livro Caixa"; Filename: "{app}\Livro Caixa.exe"; Tasks: ata
 Name: "{autoprograms}\Livro Caixa - Configurar servidor (MySQL)"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
   Parameters: "-NoProfile -ExecutionPolicy Bypass -NoExit -File ""{app}\banco\configurar-servidor.ps1"""; \
   WorkingDir: "{app}\banco"; IconFilename: "{app}\Livro Caixa.exe"; Check: EhServidor
+Name: "{autoprograms}\Livro Caixa - Configurar backup (Google Drive)"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
+  Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\banco\configurar-backup.ps1"""; \
+  WorkingDir: "{app}\banco"; IconFilename: "{app}\Livro Caixa.exe"; Check: EhServidor
+Name: "{autoprograms}\Livro Caixa - Restaurar backup"; Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
+  Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\banco\restaurar-backup.ps1"""; \
+  WorkingDir: "{app}\banco"; IconFilename: "{app}\Livro Caixa.exe"; Check: EhServidor
 
 [Run]
 Filename: "{app}\Livro Caixa.exe"; Description: "Abrir o Livro Caixa"; Flags: nowait postinstall skipifsilent
+; Executado como o usuário (não elevado) para o navegador abrir normalmente; o script pede elevação depois.
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; \
+  Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\banco\configurar-backup.ps1"""; \
+  WorkingDir: "{app}\banco"; Description: "Configurar agora o backup automático diário (Google Drive)"; \
+  Flags: nowait postinstall skipifsilent runasoriginaluser; Check: BackupPendente
+
+[UninstallRun]
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""Livro Caixa - Backup diario"" /F"; Flags: runhidden; \
+  RunOnceId: "RemoverTarefaBackup"
 
 [Code]
 const
@@ -71,6 +86,13 @@ var
 function EhServidor: Boolean;
 begin
   Result := (PaginaTipo <> nil) and PaginaTipo.Values[0];
+end;
+
+{ Servidor configurado e ainda sem a tarefa de backup: oferece configurar ao terminar a instalação. }
+function BackupPendente: Boolean;
+begin
+  Result := EhServidor and not FalhaServidor and
+    not RegKeyExists(HKLM64, 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Schedule\TaskCache\Tree\Livro Caixa - Backup diario');
 end;
 
 { ---------------------------------------------------------------- MySQL já instalado? }
@@ -144,7 +166,11 @@ begin
     True, False);
   PaginaTipo.Add('Servidor - instala o MySQL (se necessário) e cria o banco de dados do Livro Caixa');
   PaginaTipo.Add('Cliente - instala só o programa (a conexão com o servidor é configurada ao abrir o sistema)');
-  if GetPreviousData('TipoInstalacao', 'cliente') = 'servidor' then PaginaTipo.SelectedValueIndex := 0
+  { Já foi servidor, ou há MySQL nesta máquina: sugere Servidor (evita reinstalar o servidor como cliente por engano) }
+  if (GetPreviousData('TipoInstalacao', '') = 'servidor') or
+     ((GetPreviousData('TipoInstalacao', '') = '') and MySqlExiste) or
+     (MySqlExiste and FileExists(ExpandConstant('{commonappdata}\LivroCaixa\instalacao-servidor.log'))) then
+    PaginaTipo.SelectedValueIndex := 0
   else PaginaTipo.SelectedValueIndex := 1;
 
   if MySqlExiste then
@@ -270,7 +296,8 @@ begin
     if MySqlExiste then Result := Result + Space + 'Usar o MySQL já instalado nesta máquina' + NewLine
     else Result := Result + Space + 'Baixar e instalar o MySQL 8.4 (cerca de 280 MB)' + NewLine;
     Result := Result + Space + 'Criar o banco livro_caixa (se ainda não existir; um banco existente não é alterado)' + NewLine +
-              Space + 'Criar o usuário livrocaixa e liberar a porta 3306 para a rede local' + NewLine;
+              Space + 'Criar o usuário livrocaixa e liberar a porta 3306 para a rede local' + NewLine +
+              Space + 'Backup diário no Google Drive: configurado ao final (atalho no menu Iniciar)' + NewLine;
   end
   else
     Result := Result + 'Tipo: CLIENTE (somente o programa)' + NewLine;

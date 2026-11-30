@@ -13,7 +13,7 @@
 param(
     [ValidateSet('completo', 'app-image')]
     [string]$Tipo = 'completo',
-    [string]$Versao = '1.1.0',
+    [string]$Versao = '1.2.0',
     [string]$Maven = '',
     [switch]$PularTestes,
     [switch]$NaoAbrirPasta    # não abre o Explorador ao terminar (ex.: em scripts automáticos)
@@ -83,6 +83,9 @@ Copy-Item (Join-Path $alvo 'livro-caixa.jar') $entrada
 Copy-Item (Join-Path $raiz 'src\main\resources\db\schema_completo.sql') $conteudo
 Copy-Item (Join-Path $instalador 'LEIA-ME-SERVIDOR.txt') $conteudo
 Copy-Item (Join-Path $instalador 'configurar-servidor.ps1') $conteudo
+foreach ($f in 'backup-comum.ps1', 'backup-banco.ps1', 'configurar-backup.ps1', 'restaurar-backup.ps1', 'LEIA-ME-BACKUP.txt') {
+    Copy-Item (Join-Path $instalador $f) $conteudo
+}
 
 Write-Host "== 3/4 Montando o programa com Java embutido (jpackage) - pode levar 1 a 2 minutos..." -ForegroundColor Cyan
 $argsJp = @(

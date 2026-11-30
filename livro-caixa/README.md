@@ -72,8 +72,8 @@ Também dá para escrever o arquivo à mão (modelo em `db.properties.example`; 
 Requisitos na máquina que GERA o instalador: JDK 17+ (com `jpackage`), Maven e Inno Setup 6
 (`winget install JRSoftware.InnoSetup`). As máquinas que recebem o sistema não precisam de Java.
 ```
-.\instalador\gerar-instalador.ps1                 # target\instalador\Livro Caixa-1.1.0-instalador.exe
-.\instalador\gerar-instalador.ps1 -Versao 1.1.1   # próxima versão (substitui a anterior ao instalar)
+.\instalador\gerar-instalador.ps1                 # target\instalador\Livro Caixa-1.2.0-instalador.exe
+.\instalador\gerar-instalador.ps1 -Versao 1.2.1   # próxima versão (substitui a anterior ao instalar)
 .\instalador\gerar-instalador.ps1 -Tipo app-image # só a pasta do programa, sem instalador
 ```
 Na instalação o usuário escolhe:
@@ -88,6 +88,19 @@ Na instalação o usuário escolhe:
 O programa vai para `C:\Program Files\Livro Caixa` (com Java embutido e a pasta `banco\`). O instalador remove a
 versão 1.0.0 (gerada pelo jpackage/WiX) se ela estiver instalada. Arquivos: `instalador/livro-caixa.iss` (Inno Setup),
 `instalador/livro-caixa.ico` (ícone). Não mude o `AppId` do `.iss`.
+
+## Backup automático (servidor)
+Tarefa agendada **"Livro Caixa - Backup diario"** (todo dia às 10:00, conta SYSTEM, roda ao ligar o PC se o horário
+passou): `mysqldump --single-transaction` via 127.0.0.1 com o usuário do `db.properties` (só precisa de SELECT) →
+`<banco>_AAAA-MM-DD_HH-MM.zip` em `C:\ProgramData\LivroCaixa\backup\arquivos` (pasta só de SYSTEM/Administradores) →
+upload ao Google Drive de uma **conta exclusiva de backup** pela API (OAuth de app para computador, escopo `drive.file`:
+só os arquivos criados pelo próprio sistema), com conferência de MD5 e reenvio de pendentes. Retenção: nuvem 30 dias +
+último de cada mês por 12 meses; local 7 dias.
+- `instalador/configurar-backup.ps1`: autoriza a conta (uma vez; janela anônima no servidor ou `-SomenteAutorizar` em
+  outro PC, gerando um arquivo), cria a tarefa e faz o primeiro backup. Atalho no menu Iniciar do servidor.
+- `instalador/backup-banco.ps1`: o backup diário (registro em `backup\backup.log`, resumo em `backup\ultimo-backup.txt`).
+- `instalador/restaurar-backup.ps1`: restaura um .zip (pede a senha do root; antes copia o banco atual).
+- `instalador/backup-comum.ps1`: funções compartilhadas. Passo a passo do Google em `instalador/LEIA-ME-BACKUP.txt`.
 
 ## Logs
 Avisos e erros são gravados em `%LOCALAPPDATA%\LivroCaixa\logs\livro-caixa.0.log` (5 arquivos de até 1 MB, em rodízio).

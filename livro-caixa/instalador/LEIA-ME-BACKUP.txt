@@ -1,0 +1,68 @@
+LIVRO CAIXA - BACKUP AUTOMATICO NO GOOGLE DRIVE
+===============================================
+
+Todos os dias as 10:00 o SERVIDOR gera uma copia do banco de dados, guarda na propria maquina e envia ao
+Google Drive de uma conta criada SO para os backups. Ninguem precisa entrar com essa conta na maquina do
+escritorio: ela autoriza o sistema UMA vez e, a partir dai, o servidor envia os arquivos sozinho.
+O sistema so enxerga, nessa conta, os arquivos que ele mesmo criou (pasta "Livro Caixa - Backups").
+
+O que e guardado
+  - Google Drive: os ultimos 30 dias + o ultimo backup de cada mes por 12 meses.
+  - No servidor (C:\ProgramData\LivroCaixa\backup\arquivos): os ultimos 7 dias.
+  - Se o computador estiver desligado as 10:00, o backup roda assim que ele for ligado.
+  - Sem internet: o backup fica no servidor e e enviado no proximo dia.
+
+PASSO 1 - CONTA E PROJETO NO GOOGLE (uma vez, em qualquer computador)
+--------------------------------------------------------------------
+ 1. Crie uma conta Gmail so para os backups (ex.: backup.livrocaixa.escritorio@gmail.com).
+    Ative a verificacao em duas etapas e guarde a senha em local seguro.
+ 2. Com essa conta, acesse https://console.cloud.google.com e crie um projeto (ex.: "Livro Caixa Backup").
+ 3. Menu "APIs e servicos" > "Biblioteca": procure "Google Drive API" e clique em ATIVAR.
+ 4. Menu "Google Auth Platform" (ou "Tela de permissao OAuth") > Comecar:
+      Nome do app: Livro Caixa Backup | E-mail de suporte: a conta de backup | Publico: Externo
+ 5. Para publicar, o Google exige pagina inicial e politica de privacidade. Publique as duas paginas de
+    instalador\site-google (index.html e privacidade.html) gratis no GitHub Pages: conta no github.com,
+    repositorio <usuario>.github.io, envie os dois arquivos. Em "Branding" preencha:
+      Pagina inicial: https://<usuario>.github.io/   Politica de privacidade: https://<usuario>.github.io/privacidade.html
+      Dominios autorizados: <usuario>.github.io      (Termos de servico e logotipo: deixe em branco)
+    Depois, em "Publico-alvo": clique em PUBLICAR APP (status "Em producao"). NAO envie para verificacao:
+    a permissao usada (drive.file) nao precisa.
+    IMPORTANTE: em "Teste" a autorizacao expira em 7 dias e o backup para de subir.
+ 6. Em "Clientes": CRIAR CLIENTE > Tipo "App para computador" > Criar.
+    Anote o ID do cliente (Client ID) e a Chave secreta do cliente (Client secret).
+
+PASSO 2 - AUTORIZAR E ATIVAR NO SERVIDOR
+----------------------------------------
+No servidor: menu Iniciar > "Livro Caixa - Configurar backup (Google Drive)" e escolha:
+  1 - Autorizar agora neste computador: abre uma janela ANONIMA do navegador; entre com a conta de backup
+      e permita o acesso. Nada fica salvo no navegador do servidor.
+  2 - Usar arquivo gerado em outro computador: no SEU computador, execute
+          powershell -ExecutionPolicy Bypass -File configurar-backup.ps1 -SomenteAutorizar
+      (o arquivo fica na pasta banco do Livro Caixa instalado, ou em instalador\ no projeto).
+      Ele gera "autorizacao-google-drive.json" na Area de Trabalho. Leve ao servidor, escolha a opcao 2
+      e depois apague o arquivo do pendrive.
+Se aparecer "O Google nao verificou este app": Avancado > Acessar Livro Caixa Backup (e o seu proprio projeto).
+Ao final, o script agenda a tarefa e faz o primeiro backup para testar.
+
+CONFERIR SE O BACKUP ESTA FUNCIONANDO
+-------------------------------------
+  - Google Drive da conta de backup: pasta "Livro Caixa - Backups", um arquivo por dia.
+  - No servidor: C:\ProgramData\LivroCaixa\backup\ultimo-backup.txt e backup.log (abrir como administrador).
+  - Agendador de Tarefas > "Livro Caixa - Backup diario" > Resultado da ultima execucao (0x0 = ok).
+Confira pelo menos uma vez por mes.
+
+RESTAURAR
+---------
+  1. Feche o Livro Caixa em todas as maquinas.
+  2. No servidor: menu Iniciar > "Livro Caixa - Restaurar backup" e escolha o .zip
+     (da pasta local ou baixado do Google Drive). Pede a senha do root do MySQL.
+  3. Antes de restaurar, o banco atual e copiado para C:\ProgramData\LivroCaixa\backup\antes-de-restaurar.
+Servidor novo (troca de computador): instale o Livro Caixa como SERVIDOR, depois restaure o ultimo backup
+e configure o backup de novo (passo 2).
+
+SEGURANCA
+---------
+  - Os backups contem dados de clientes (nomes, CPFs, valores). Proteja a conta de backup com senha forte
+    e verificacao em duas etapas, e nao compartilhe a pasta.
+  - Para cortar o acesso do servidor: na conta de backup, myaccount.google.com > Seguranca >
+    Apps de terceiros com acesso > Livro Caixa Backup > Remover acesso.

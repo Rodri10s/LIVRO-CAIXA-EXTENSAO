@@ -21,6 +21,9 @@ C:\ProgramData\LivroCaixa\instalacao-servidor.log
 
 De um IP FIXO ao servidor (no roteador ou nas configuracoes de rede do Windows).
 
+BACKUP: configure o backup diario no Google Drive pelo atalho "Livro Caixa - Configurar backup (Google Drive)"
+no menu Iniciar. Passo a passo em LEIA-ME-BACKUP.txt (nesta mesma pasta).
+
 INSTALACAO DOS CLIENTES
 -----------------------
 Execute o instalador e escolha "Cliente". Ao abrir o Livro Caixa, clique em
