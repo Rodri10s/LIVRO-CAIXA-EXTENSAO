@@ -59,7 +59,7 @@ final class TelaConexao extends JDialog {
         titulo.setAlignmentX(LEFT_ALIGNMENT);
         corpo.add(titulo);
         corpo.add(Box.createVerticalStrut(6));
-        corpo.add(dica("Na máquina servidor use localhost. Nas demais, o IP fixo do servidor (ex.: 192.168.0.10)."));
+        corpo.add(dica("Na máquina servidor use localhost. Nas demais, o IP fixo ou o nome do servidor (ex.: 192.168.0.10 ou SERVIDOR)."));
         corpo.add(Box.createVerticalStrut(16));
 
         JPanel linhaServidor = new JPanel(new BorderLayout(12, 0));

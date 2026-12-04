@@ -44,12 +44,24 @@ public final class ConexaoFactory {
 
     private static ConfiguracaoConexao configuracao;
     private static Path origem; // arquivo de onde a configuração foi lida (null = classpath)
+    /** Conexões reaproveitadas (abrir uma conexão pela rede custa caro); recriado quando a configuração muda. */
+    private static PoolConexoes pool;
+    private static final int MAX_CONEXOES_OCIOSAS = 4;
 
     private ConexaoFactory() {}
 
+    /** Conexão com o banco; ao ser fechada ela volta ao pool para a próxima operação. */
     public static Connection getConexao() throws SQLException {
-        ConfiguracaoConexao c = carregar();
-        return DriverManager.getConnection(c.url(), c.usuario(), c.senha());
+        return pool().emprestar();
+    }
+
+    private static synchronized PoolConexoes pool() {
+        if (pool == null) {
+            ConfiguracaoConexao c = carregar();
+            pool = new PoolConexoes(() -> DriverManager.getConnection(c.url(), c.usuario(), c.senha()),
+                    MAX_CONEXOES_OCIOSAS);
+        }
+        return pool;
     }
 
     /** Configuração em uso, ou {@code null} se ainda não existe nenhum db.properties. */
@@ -126,6 +138,10 @@ public final class ConexaoFactory {
     public static synchronized void recarregar() {
         configuracao = null;
         origem = null;
+        if (pool != null) {
+            pool.fechar();
+            pool = null;
+        }
     }
 
     static void gravar(ConfiguracaoConexao c, Path destino) throws IOException {
