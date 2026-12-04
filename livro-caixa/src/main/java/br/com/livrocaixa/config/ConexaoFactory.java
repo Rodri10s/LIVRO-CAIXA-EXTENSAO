@@ -21,6 +21,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Fornece conexões MySQL. O mesmo programa roda no servidor e nos clientes; o que muda é o
@@ -58,8 +59,21 @@ public final class ConexaoFactory {
     private static synchronized PoolConexoes pool() {
         if (pool == null) {
             ConfiguracaoConexao c = carregar();
-            pool = new PoolConexoes(() -> DriverManager.getConnection(c.url(), c.usuario(), c.senha()),
-                    MAX_CONEXOES_OCIOSAS);
+            // O IP escolhido fica guardado; se uma conexão nova falhar, o nome é resolvido de novo na próxima.
+            AtomicReference<String> endereco = new AtomicReference<>();
+            pool = new PoolConexoes(() -> {
+                String atual = endereco.get();
+                if (atual == null) {
+                    atual = EnderecoServidor.resolver(c.host(), c.porta(), c.timeoutMs());
+                    endereco.set(atual);
+                }
+                try {
+                    return DriverManager.getConnection(c.url(atual), c.usuario(), c.senha());
+                } catch (SQLException e) {
+                    endereco.set(null);
+                    throw e;
+                }
+            }, MAX_CONEXOES_OCIOSAS);
         }
         return pool;
     }
@@ -86,7 +100,8 @@ public final class ConexaoFactory {
      */
     public static void testar(ConfiguracaoConexao c) {
         c.validar();
-        try (Connection conexao = DriverManager.getConnection(c.url(), c.usuario(), c.senha());
+        try (Connection conexao = DriverManager.getConnection(
+                     c.url(EnderecoServidor.resolver(c.host(), c.porta(), c.timeoutMs())), c.usuario(), c.senha());
              Statement st = conexao.createStatement()) {
             st.executeQuery("SELECT COUNT(*) FROM Permissao").close();
             st.executeQuery("SELECT COUNT(*) FROM Funcionario").close();
@@ -230,6 +245,13 @@ public final class ConexaoFactory {
 
     /** Traduz o erro do MySQL numa orientação para quem está configurando. */
     static String explicar(ConfiguracaoConexao c, SQLException e) {
+        if (e instanceof EnderecoServidor.Falha) return e.getMessage();
+        for (Throwable causa = e.getCause(); causa != null; causa = causa.getCause()) {
+            if (causa instanceof java.net.UnknownHostException) {
+                return "O nome \"" + c.host() + "\" não foi encontrado na rede. Confira se está escrito certo; "
+                        + "se continuar assim, use o IP do servidor.";
+            }
+        }
         String estado = e.getSQLState() == null ? "" : e.getSQLState();
         int codigo = e.getErrorCode();
         if (codigo == 1045 || estado.equals("28000")) {
@@ -245,8 +267,8 @@ public final class ConexaoFactory {
                     + "(rode o schema_completo.sql no servidor).";
         }
         if (estado.startsWith("08")) {
-            return "Não foi possível alcançar o servidor " + c.host() + ":" + c.porta() + ". Verifique se o IP está "
-                    + "correto, se o servidor está ligado e se a porta " + c.porta() + " está liberada no firewall.";
+            return "Não foi possível alcançar o servidor " + c.host() + ":" + c.porta() + ". Verifique se o endereço "
+                    + "está correto, se o servidor está ligado e se a porta " + c.porta() + " está liberada no firewall.";
         }
         return "Falha ao conectar: " + e.getMessage();
     }

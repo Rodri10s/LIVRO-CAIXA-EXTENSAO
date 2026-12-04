@@ -36,7 +36,12 @@ public record ConfiguracaoConexao(String host, int porta, String banco, String u
     }
 
     String url() {
-        return "jdbc:mysql://" + host + ":" + porta + "/" + banco
+        return url(host);
+    }
+
+    /** URL usando {@code endereco} (o IP escolhido por {@link EnderecoServidor}) no lugar do host configurado. */
+    String url(String endereco) {
+        return "jdbc:mysql://" + endereco + ":" + porta + "/" + banco
                 + "?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Recife&characterEncoding=UTF-8"
                 // Sem limite, um servidor desligado/inalcançável trava a tela ~21 s (timeout TCP do Windows).
                 + "&connectTimeout=" + timeoutMs;
