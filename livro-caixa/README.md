@@ -72,7 +72,7 @@ Também dá para escrever o arquivo à mão (modelo em `db.properties.example`; 
 Requisitos na máquina que GERA o instalador: JDK 17+ (com `jpackage`), Maven e Inno Setup 6
 (`winget install JRSoftware.InnoSetup`). As máquinas que recebem o sistema não precisam de Java.
 ```
-.\instalador\gerar-instalador.ps1                 # target\instalador\Livro Caixa-1.2.0-instalador.exe
+.\instalador\gerar-instalador.ps1                 # target\instalador\Livro Caixa-1.2.2-instalador.exe
 .\instalador\gerar-instalador.ps1 -Versao 1.2.1   # próxima versão (substitui a anterior ao instalar)
 .\instalador\gerar-instalador.ps1 -Tipo app-image # só a pasta do programa, sem instalador
 ```

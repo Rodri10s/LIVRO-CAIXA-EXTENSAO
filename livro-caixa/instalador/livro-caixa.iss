@@ -3,7 +3,7 @@
 ; Opções: SERVIDOR (instala/usa o MySQL, cria o banco e o usuário do sistema) ou CLIENTE (só o programa).
 
 #ifndef AppVersao
-  #define AppVersao "1.2.0"
+  #define AppVersao "1.2.2"
 #endif
 #ifndef OrigemApp
   #define OrigemApp "..\target\instalador\Livro Caixa"

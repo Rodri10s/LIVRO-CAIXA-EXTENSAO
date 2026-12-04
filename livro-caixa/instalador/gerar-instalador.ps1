@@ -13,7 +13,7 @@
 param(
     [ValidateSet('completo', 'app-image')]
     [string]$Tipo = 'completo',
-    [string]$Versao = '1.2.0',
+    [string]$Versao = '1.2.2',
     [string]$Maven = '',
     [switch]$PularTestes,
     [switch]$NaoAbrirPasta    # não abre o Explorador ao terminar (ex.: em scripts automáticos)
